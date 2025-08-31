@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Registro de Asistencia</title>
+<style>
+  :root { --radius: 12px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: Arial, sans-serif; padding: 15px; margin:0; transition: background .3s, color .3s; }
+  h1 { text-align:center; font-size:1.5rem; margin: 0 0 10px; transition: color .3s; }
+  #toggleModo { display:block; margin:10px auto 20px; padding:10px 15px; font-size:1rem; border-radius:8px; cursor:pointer; border:none; transition: background .3s, color .3s; }
+
+  /* Formulario agregar paciente (en una sola línea, expandible) */
+  #formAgregar { padding:12px; border-radius:var(--radius); margin-bottom:20px; display:flex; gap:8px; align-items:center; transition: background .3s, color .3s; flex-wrap: wrap; }
+  #formAgregar input { flex:1 1 180px; min-width: 160px; padding:10px; font-size:1rem; border-radius:8px; border:1px solid #ccc; transition: background .3s, color .3s, border-color .3s; }
+  #camposExtra { display:none; gap:8px; width:100%; }
+  #formAgregar button { white-space: nowrap; }
+
+  button { cursor:pointer; border:none; border-radius:8px; padding:10px 12px; transition: background .3s, color .3s, transform .06s; }
+  button:active { transform: scale(0.98); }
+  .btn-sm { padding:6px 10px; font-size:.9rem; }
+
+  .paciente { background:white; padding:14px; margin-bottom:14px; border-radius:var(--radius); box-shadow:0 2px 4px rgba(0,0,0,.08); transition: background .3s, color .3s; }
+  .paciente h3 { margin:0; font-size:1.1rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .botones { margin-top:8px; display:flex; flex-direction: column; gap:6px; }
+  .acciones-toggle { margin-top:6px; width:auto; }
+
+  table { width:100%; margin-top:10px; border-collapse:collapse; font-size:0.9rem; }
+  th, td { border:1px solid #ddd; padding:6px; text-align:center; }
+  th { background:#345678; color:white; }
+
+  /* Colores botones */
+  .si { background:#a8d5ba; color:#1b4d2a; }
+  .no { background:#f5b5b5; color:#5a1e1e; }
+  .agregar { background:#a9c8e2; color:#1f3d59; }
+  .resumen { background:#ffe0a3; color:#5c421a; }
+  .neutro { background:#e5e7eb; color:#111827; }
+
+  /* Modo claro */
+  body.light { background:#f7f7f8; color:#333; }
+  body.light h1 { color:#345678; }
+  body.light #formAgregar { background:#eef6fb; }
+  body.light .paciente { background:white; box-shadow:0 2px 4px rgba(0,0,0,.08); }
+  body.light th { background:#345678; color:white; }
+  body.light td, body.light th { border:1px solid #ddd; }
+  body.light #toggleModo { background:#345678; color:white; }
+
+  /* Modo oscuro */
+  body.dark { background:#121212; color:#e0e0e0; }
+  body.dark h1 { color:#90caf9; }
+  body.dark #formAgregar { background:#1e1e1e; }
+  body.dark .paciente { background:#1e1e1e; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+  body.dark .si { background:#388e3c; color:#eaf7eb; }
+  body.dark .no { background:#d32f2f; color:#ffeeee; }
+  body.dark .agregar { background:#1976d2; color:#eaf3ff; }
+  body.dark .resumen { background:#fbc02d; color:#3a3002; }
+  body.dark th { background:#1976d2; color:white; }
+  body.dark td, body.dark th { border:1px solid #444; }
+  body.dark #toggleModo { background:#90caf9; color:#121212; }
+
+  /* Aviso de almacenamiento */
+  .notice { padding:10px; border-radius:10px; background:#fff3cd; color:#5c421a; border:1px solid #ffe69c; margin: 10px 0 20px; }
+  body.dark .notice { background:#3a2f00; color:#ffefb6; border-color:#6e5a00; }
+
+  /* Debug simple */
+  #debug { margin-top:10px; font-size:0.9rem; color:gray; }
+</style>
+</head>
+<body>
+  <h1>📋 Registro de Asistencia</h1>
+  <button id="toggleModo">🌗 Cambiar Modo</button>
+
+  <div id="warning" class="notice" style="display:none"></div>
+
+  <div id="formAgregar">
+    <input type="text" id="nuevoNombre" placeholder="Nombre del paciente" autocomplete="name" />
+    <div id="camposExtra">
+      <input type="number" id="nuevoEdad" placeholder="Edad" min="0" inputmode="numeric" />
+      <input type="tel" id="nuevoCelular" placeholder="Celular" inputmode="tel" />
+    </div>
+    <button id="btnAgregar" class="agregar" type="button">+ Agregar paciente</button>
+  </div>
+
+  <div id="listaPacientes"></div>
+
+  <div id="debug" aria-live="polite"></div>
+
+<script>
+/******************** Utilidades ********************/
+function applyMode() {
+  const saved = localStorage.getItem('modo');
+  if (saved) document.body.classList.add(saved);
+  else document.body.classList.add((new Date().getHours() >= 7 && new Date().getHours() < 19) ? 'light' : 'dark');
+}
+applyMode();
+
+document.getElementById('toggleModo').addEventListener('click', () => {
+  if (document.body.classList.contains('light')) {
+    document.body.classList.replace('light','dark');
+    try{ localStorage.setItem('modo','dark'); }catch(e){}
+  } else {
+    document.body.classList.replace('dark','light');
+    try{ localStorage.setItem('modo','light'); }catch(e){}
+  }
+});
+
+function canUseLocalStorage(){
+  try{
+    const k='__probe__';
+    localStorage.setItem(k,'1');
+    localStorage.removeItem(k);
+    return true;
+  }catch(e){ return false; }
+}
+const STORAGE_OK = canUseLocalStorage();
+
+function load(key, fallback){
+  if(!STORAGE_OK) return fallback;
+  try{ const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }catch(e){ return fallback; }
+}
+function save(key, value){
+  if(!STORAGE_OK) return;
+  try{ localStorage.setItem(key, JSON.stringify(value)); }catch(e){ /* sin acción */ }
+}
+
+function genId(){
+  return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+}
+
+function localISODate(){
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const dd = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${dd}`;
+}
+
+/******************** Datos ********************/
+let pacientes = load('pacientes', []); // [{id, nombre, edad, celular}]
+let asistencias = load('asistencias', {}); // { id: ["YYYY-MM-DD", ...] }
+
+const warning = document.getElementById('warning');
+const debug = document.getElementById('debug');
+if(!STORAGE_OK){
+  warning.style.display='block';
+  warning.textContent = '⚠️ Atención: el almacenamiento local no está disponible en este navegador o modo privado. Los datos NO se guardarán al cerrar la página.';
+}
+
+/******************** Render ********************/
+const lista = document.getElementById('listaPacientes');
+
+function render(){
+  lista.innerHTML = '';
+  pacientes.forEach(p => lista.appendChild(crearTarjeta(p)));
+  debug.textContent = `Pacientes: ${pacientes.length}. Almacenamiento: ${STORAGE_OK ? 'OK' : 'DESACTIVADO'}`;
+}
+
+function crearTarjeta(p){
+  const div = document.createElement('div');
+  div.className = 'paciente';
+  div.dataset.id = p.id;
+
+  // Encabezado
+  const head = document.createElement('div');
+  head.className = 'header';
+  const h3 = document.createElement('h3');
+  h3.textContent = p.nombre || '(Sin nombre)';
+  const btnVer = document.createElement('button');
+  btnVer.className = 'neutro btn-sm';
+  btnVer.type = 'button';
+  btnVer.textContent = 'Ver';
+  head.appendChild(h3);
+  head.appendChild(btnVer);
+
+  // Detalles ocultos
+  const details = document.createElement('div');
+  details.style.display='none';
+  details.style.margin = '6px 0';
+  details.style.color = 'gray';
+  details.innerHTML = `Edad: ${p.edad || '-'}<br>Celular: ${p.celular || '-'}`;
+
+  // Acciones ocultas
+  const acciones = document.createElement('div');
+  acciones.className = 'botones';
+  acciones.style.display = 'none';
+
+  const bSi = document.createElement('button');
+  bSi.className = 'si';
+  bSi.type = 'button';
+  bSi.textContent = '✅ Asistió hoy';
+
+  const bNo = document.createElement('button');
+  bNo.className = 'no';
+  bNo.type = 'button';
+  bNo.textContent = '❌ No asistió';
+
+  const bRes = document.createElement('button');
+  bRes.className = 'resumen';
+  bRes.type = 'button';
+  bRes.textContent = '📊 Ver resumen mensual';
+
+  const divResumen = document.createElement('div');
+  divResumen.id = 'resumen-' + p.id;
+
+  acciones.appendChild(bSi);
+  acciones.appendChild(bNo);
+  acciones.appendChild(bRes);
+  acciones.appendChild(divResumen);
+
+  // Toggle acciones
+  const btnAcc = document.createElement('button');
+  btnAcc.type = 'button';
+  btnAcc.className = 'acciones-toggle btn-sm';
+  btnAcc.textContent = 'Mostrar más';
+
+  // Eventos (sin on* inline)
+  btnVer.addEventListener('click', () => {
+    const show = details.style.display === 'none';
+    details.style.display = show ? 'block' : 'none';
+    btnVer.textContent = show ? 'Ocultar' : 'Ver';
+  });
+
+  btnAcc.addEventListener('click', () => {
+    const show = acciones.style.display === 'none';
+    acciones.style.display = show ? 'flex' : 'none';
+    btnAcc.textContent = show ? 'Ocultar' : 'Mostrar más';
+  });
+
+  bSi.addEventListener('click', () => registrarAsistencia(p.id, true));
+  bNo.addEventListener('click', () => registrarAsistencia(p.id, false));
+  bRes.addEventListener('click', () => mostrarResumen(p.id));
+
+  div.appendChild(head);
+  div.appendChild(details);
+  div.appendChild(acciones);
+  div.appendChild(btnAcc);
+  return div;
+}
+
+/******************** Lógica ********************/
+function registrarAsistencia(id, asistio){
+  const hoy = localISODate();
+  if(asistio){
+    const arr = asistencias[id] || [];
+    if(!arr.includes(hoy)) arr.push(hoy);
+    asistencias[id] = arr;
+    save('asistencias', asistencias);
+    alert('Presente marcado ✅');
+  } else {
+    alert('Ausencia registrada ❌ (no se guarda fecha)');
+  }
+}
+
+function mostrarResumen(id){
+  const sesiones = asistencias[id] || [];
+  const resumenDiv = document.getElementById('resumen-' + id);
+  const conteoMes = {};
+  sesiones.forEach(f => {
+    const [y,m] = f.split('-');
+    const k = `${y}-${m}`;
+    conteoMes[k] = (conteoMes[k]||0) + 1;
+  });
+  if(Object.keys(conteoMes).length === 0){
+    resumenDiv.innerHTML = '<p>No tiene asistencias registradas.</p>';
+    return;
+  }
+  let html = '<table><tr><th>Mes</th><th>Asistencias</th></tr>';
+  Object.keys(conteoMes).sort().forEach(k => {
+    html += `<tr><td>${k}</td><td>${conteoMes[k]}</td></tr>`;
+  });
+  html += '</table>';
+  resumenDiv.innerHTML = html;
+}
+
+/******************** Agregar paciente (mejora: si hay nombre, guarda con 1 click) ********************/
+const btnAgregar = document.getElementById('btnAgregar');
+const camposExtra = document.getElementById('camposExtra');
+
+btnAgregar.addEventListener('click', () => {
+  const nombreField = document.getElementById('nuevoNombre');
+  const nombre = (nombreField.value || '').trim();
+  const edad = (document.getElementById('nuevoEdad').value || '').trim();
+  const celular = (document.getElementById('nuevoCelular').value || '').trim();
+
+  // Si existe un nombre, guardamos inmediatamente (UX más directo). Si no, simplemente mostramos campos extra.
+  if (nombre) {
+    try{
+      const yaExiste = pacientes.some(p => (p.nombre||'').toLowerCase() === nombre.toLowerCase());
+      if (yaExiste) { alert('Ese paciente ya existe.'); return; }
+
+      const nuevo = { id: genId(), nombre, edad: edad || '', celular: celular || '' };
+      pacientes.push(nuevo);
+      save('pacientes', pacientes);
+
+      // limpiar inputs
+      nombreField.value = '';
+      document.getElementById('nuevoEdad').value = '';
+      document.getElementById('nuevoCelular').value = '';
+      camposExtra.style.display = 'none';
+      btnAgregar.textContent = '+ Agregar paciente';
+
+      render();
+      debug.textContent = `Paciente "${nuevo.nombre}" agregado correctamente.`;
+    }catch(err){
+      console.error('Error al agregar paciente:', err);
+      debug.textContent = 'Error al intentar guardar. Revisa la consola o abre la página desde un servidor (no desde file://).';
+      alert('Error al guardar el paciente. Mira la consola para más detalles.');
+    }
+  } else {
+    // Mostrar campos extra para completar nombre/edad/celular
+    const mostrar = getComputedStyle(camposExtra).display === 'none';
+    camposExtra.style.display = mostrar ? 'flex' : 'none';
+    btnAgregar.textContent = mostrar ? 'Guardar paciente' : '+ Agregar paciente';
+  }
+});
+
+render();
+</script>
+</body>
+</html>
